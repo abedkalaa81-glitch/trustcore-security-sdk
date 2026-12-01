@@ -2,6 +2,13 @@
 import os
 import httpx
 
+from .exceptions import (
+    AuthenticationError,
+    RateLimitError,
+    APIError,
+    NetworkError,
+)
+
 
 class TrustcoreClient:
     """Python client for Trustcore AI Security API."""
@@ -10,7 +17,7 @@ class TrustcoreClient:
         self.api_key = api_key or os.getenv("TRUSTCORE_API_KEY")
 
         if not self.api_key:
-            raise ValueError("Trustcore API key is required.")
+            raise AuthenticationError("API key is required.")
 
         self.base_url = "https://api.trustcore.ai"
         self.timeout = timeout
@@ -30,16 +37,37 @@ class TrustcoreClient:
         if model_target is not None:
             payload["model_target"] = model_target
 
-        response = httpx.post(
-            f"{self.base_url}/v1/scan",
-            json=payload,
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-            },
-            timeout=self.timeout,
-            follow_redirects=False,
-        )
+        try:
+            response = httpx.post(
+                f"{self.base_url}/v1/scan",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                },
+                timeout=self.timeout,
+                follow_redirects=False,
+            )
+        except httpx.RequestError:
+            raise NetworkError("Unable to reach Trustcore API.") from None
 
-        response.raise_for_status()
-        return response.json()
+        if response.status_code in (401, 403):
+            raise AuthenticationError("Authentication or access denied.")
+
+        if response.status_code == 429:
+            raise RateLimitError("API rate limit exceeded.")
+
+        if not response.is_success:
+            raise APIError(
+                f"API returned HTTP {response.status_code}."
+            )
+
+        try:
+            result = response.json()
+        except ValueError:
+            raise APIError("Invalid API response.") from None
+
+        if not isinstance(result, dict):
+            raise APIError("Unexpected API response format.")
+
+        return result
