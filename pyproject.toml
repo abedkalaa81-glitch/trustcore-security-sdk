@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 name = "trustcore-security-sdk"
 version = "0.1.0"
 description = "Python SDK for Trustcore AI Runtime Security"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = ["httpx>=0.27,<1.0"]
 license = {text = "MIT"}
 
